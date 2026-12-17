@@ -1,0 +1,471 @@
+openapi: 3.1.0
+info:
+  title: Zhengshen AI Vision & Opinion Internal API
+  version: 1.2.1
+  description: Internal FastAPI contract for YOLOX ONNX + RapidOCR 3 vision inspection and rule-template preaudit opinion generation.
+servers:
+  - url: http://localhost:8001/internal/v1
+paths:
+  /health:
+    get:
+      operationId: getAiHealth
+      summary: AI service liveness and model readiness status
+      responses:
+        "200":
+          description: Service health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /vision/inspect:
+    post:
+      operationId: inspectVision
+      summary: Inspect package media frames using YOLOX ONNX, RapidOCR 3 and OpenCV quality checks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisionInspectRequest"
+      responses:
+        "200":
+          description: Structured vision inspection result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisionInspectResponse"
+        "422":
+          description: Request validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+  /opinion/generate:
+    post:
+      operationId: generateOpinion
+      summary: Generate deterministic compliance-guarded preaudit summary from defects and normative clauses
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpinionGenerateRequest"
+      responses:
+        "200":
+          description: Structured preaudit opinion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpinionGenerateResponse"
+        "422":
+          description: Request validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - detector_engine
+        - detector_ready
+        - detector_variant
+        - ocr_engine
+        - ocr_ready
+        - opinion_engine
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        detector_engine:
+          type: string
+          enum: [yolox, mock]
+        detector_ready:
+          type: boolean
+        detector_variant:
+          type: string
+        ocr_engine:
+          type: string
+          enum: [rapidocr, mock]
+        ocr_ready:
+          type: boolean
+        opinion_engine:
+          type: string
+          enum: [rule_template]
+    VisionImageInput:
+      type: object
+      required:
+        - media_id
+        - media_type
+        - image_base64
+      properties:
+        media_id:
+          type: string
+        media_type:
+          type: string
+          enum: [PHOTO, VIDEO]
+        keyframe_index:
+          type: ["integer", "null"]
+          minimum: 0
+        image_base64:
+          type: string
+    VisionInspectRequest:
+      type: object
+      required:
+        - package_id
+        - images
+      properties:
+        package_id:
+          type: string
+        reported_plate:
+          type: ["string", "null"]
+        images:
+          type: array
+          minItems: 1
+          maxItems: 15
+          items:
+            $ref: "#/components/schemas/VisionImageInput"
+    VisionSubScores:
+      type: object
+      required:
+        - blur
+        - exposure
+        - detection
+        - plate_ocr
+        - authenticity
+      properties:
+        blur:
+          type: number
+          minimum: 0
+          maximum: 100
+        exposure:
+          type: number
+          minimum: 0
+          maximum: 100
+        detection:
+          type: number
+          minimum: 0
+          maximum: 100
+        plate_ocr:
+          type: number
+          minimum: 0
+          maximum: 100
+        authenticity:
+          type: number
+          minimum: 0
+          maximum: 100
+    VisionAnnotation:
+      type: object
+      required:
+        - x
+        - y
+        - w
+        - h
+        - label
+        - category
+        - confidence
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        w:
+          type: number
+          minimum: 0
+          maximum: 1
+        h:
+          type: number
+          minimum: 0
+          maximum: 1
+        label:
+          type: string
+        category:
+          type: string
+          enum: [VEHICLE, PLATE, REFERENCE, SCREEN]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    MediaAnnotationGroup:
+      type: object
+      required:
+        - media_id
+        - annotations
+      properties:
+        media_id:
+          type: string
+        keyframe_index:
+          type: ["integer", "null"]
+        annotations:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisionAnnotation"
+    DefectBbox:
+      type: object
+      required:
+        - x
+        - y
+        - w
+        - h
+        - label
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        w:
+          type: number
+          minimum: 0
+          maximum: 1
+        h:
+          type: number
+          minimum: 0
+          maximum: 1
+        label:
+          type: string
+        keyframe_index:
+          type: ["integer", "null"]
+    VisionDefectOutput:
+      type: object
+      required:
+        - defect_code
+        - defect_name
+        - severity
+        - detail_message
+        - confidence
+      properties:
+        media_id:
+          type: ["string", "null"]
+        keyframe_index:
+          type: ["integer", "null"]
+        defect_code:
+          type: string
+          enum:
+            - VISION_IMAGE_BLUR
+            - VISION_OVEREXPOSED
+            - VISION_UNDEREXPOSED
+            - VISION_BACKLIGHT
+            - VISION_OCCLUSION_RISK
+            - VISION_SUSPECTED_RESHOOT
+            - VISION_PLATE_MISMATCH
+            - VISION_PLATE_UNCLEAR
+            - VISION_VEHICLE_NOT_DETECTED
+            - VISION_VEHICLE_INCONSISTENT
+            - VISION_REFERENCE_MISSING
+            - AI_SERVICE_DEGRADED
+        defect_name:
+          type: string
+        severity:
+          type: string
+          enum: [HARD, SOFT, RISK]
+        detail_message:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        bbox:
+          oneOf:
+            - $ref: "#/components/schemas/DefectBbox"
+            - type: "null"
+    VisionInspectResponse:
+      type: object
+      required:
+        - vision_confidence
+        - sub_scores
+        - plate_confidence
+        - plate_matched
+        - vehicle_detected
+        - vehicle_count
+        - vehicle_consistency_score
+        - reference_visible
+        - suspected_reshoot
+        - detector_engine_used
+        - ocr_engine_used
+        - media_annotations
+        - defects
+      properties:
+        vision_confidence:
+          type: number
+          minimum: 0
+          maximum: 100
+        sub_scores:
+          $ref: "#/components/schemas/VisionSubScores"
+        detected_plate:
+          type: ["string", "null"]
+        plate_confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        plate_matched:
+          type: boolean
+        vehicle_detected:
+          type: boolean
+        vehicle_count:
+          type: integer
+          minimum: 0
+        vehicle_consistency_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        reference_visible:
+          type: boolean
+        suspected_reshoot:
+          type: boolean
+        detector_engine_used:
+          type: string
+        ocr_engine_used:
+          type: string
+        media_annotations:
+          type: array
+          items:
+            $ref: "#/components/schemas/MediaAnnotationGroup"
+        defects:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisionDefectOutput"
+    OpinionDefectInput:
+      type: object
+      required:
+        - defect_code
+        - defect_name
+        - severity
+        - source
+        - detail_message
+      properties:
+        defect_code:
+          type: string
+        defect_name:
+          type: string
+        severity:
+          type: string
+          enum: [HARD, SOFT, RISK]
+        source:
+          type: string
+          enum: [RULE_ENGINE, VISION_AI, METADATA]
+        detail_message:
+          type: string
+    OpinionClauseInput:
+      type: object
+      required:
+        - clause_code
+        - regulation_name
+        - article_no
+        - clause_text
+        - template_phrase
+      properties:
+        clause_code:
+          type: string
+        regulation_name:
+          type: string
+        article_no:
+          type: string
+        clause_text:
+          type: string
+        defect_code_ref:
+          type: ["string", "null"]
+        template_phrase:
+          type: string
+    OpinionGenerateRequest:
+      type: object
+      required:
+        - package_id
+        - vision_confidence
+        - ai_degraded
+        - defects
+        - clauses
+      properties:
+        package_id:
+          type: string
+        reported_plate:
+          type: ["string", "null"]
+        detected_plate:
+          type: ["string", "null"]
+        vision_confidence:
+          type: number
+          minimum: 0
+          maximum: 100
+        ai_degraded:
+          type: boolean
+        defects:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpinionDefectInput"
+        clauses:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpinionClauseInput"
+    CitedClause:
+      type: object
+      required:
+        - clause_code
+        - regulation_name
+        - article_no
+      properties:
+        clause_code:
+          type: string
+        regulation_name:
+          type: string
+        article_no:
+          type: string
+    OpinionGenerateResponse:
+      type: object
+      required:
+        - summary_text
+        - reasoning_markdown
+        - cited_clauses
+        - generation_mode
+        - guard_triggered
+      properties:
+        summary_text:
+          type: string
+        reasoning_markdown:
+          type: string
+        cited_clauses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CitedClause"
+        generation_mode:
+          type: string
+          enum: [RULE_TEMPLATE]
+        guard_triggered:
+          type: boolean
+    ValidationErrorItem:
+      type: object
+      required:
+        - loc
+        - msg
+        - type
+      properties:
+        loc:
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: integer
+        msg:
+          type: string
+        type:
+          type: string
+      additionalProperties: true
+    ErrorDetail:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                $ref: "#/components/schemas/ValidationErrorItem"

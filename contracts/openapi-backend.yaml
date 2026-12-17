@@ -1,0 +1,3325 @@
+openapi: 3.1.0
+info:
+  title: Zhengshen Evidence Pre-Audit Backend API
+  version: 1.2.1
+  description: Public and role-scoped REST API for the YOLO-based Illegal Parking Evidence Intelligent Pre-Audit System.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      summary: Authenticate user and issue JWT token pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authenticated token pair and user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAuthToken"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+  /auth/register:
+    post:
+      operationId: registerCitizen
+      summary: Register a new citizen account (backend enforces ROLE_CITIZEN)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "200":
+          description: Registered citizen token pair and profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAuthToken"
+        "400":
+          description: Validation error or duplicate username
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+  /auth/refresh:
+    post:
+      operationId: refreshToken
+      summary: Refresh access token using a valid refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: Refreshed token pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAuthToken"
+        "401":
+          description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Get current authenticated user profile
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseUserInfo"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+
+  /citizen/packages:
+    post:
+      operationId: submitCitizenPackage
+      summary: Upload evidence media package (returns HTTP 200 for both normal and DUPLICATE_BLOCKED)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CitizenPackageUploadRequest"
+      responses:
+        "200":
+          description: Package accepted or duplicate blocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePackageSubmit"
+        "400":
+          description: Invalid request, file type, or file size
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+    get:
+      operationId: listCitizenPackages
+      summary: List evidence packages submitted by the current citizen
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PackageStatus"
+        - name: reportedPlate
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated citizen package list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageCitizenPackage"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /citizen/packages/precheck:
+    post:
+      operationId: precheckCitizenPackage
+      summary: Lightweight pre-upload metadata compliance precheck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrecheckRequest"
+      responses:
+        "200":
+          description: Precheck result and warnings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePrecheck"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /citizen/packages/recognize-plate:
+    post:
+      operationId: recognizeCitizenPackagePlate
+      summary: Stateless plate preview recognition for selected photos or short videos before submission
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/PlateRecognizeRequest"
+      responses:
+        "200":
+          description: Recognized plate candidates for citizen secondary confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePlateRecognize"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /citizen/packages/{id}:
+    get:
+      operationId: getCitizenPackageDetail
+      summary: Get sanitized detail of a citizen-owned evidence package
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sanitized package detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseCitizenPackageDetail"
+        "403":
+          description: Forbidden IDOR access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "404":
+          description: Package not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+  /citizen/location/reverse:
+    get:
+      operationId: reverseGeocode
+      summary: Reverse geocode WGS-84 coordinates into address and district code
+      parameters:
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+      responses:
+        "200":
+          description: Reverse geocode result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseReverseGeocode"
+        "400":
+          description: Invalid WGS-84 coordinates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /citizen/location/search:
+    get:
+      operationId: searchLocationPois
+      summary: Search places by keyword via backend AMap proxy or offline region index and return WGS-84 coordinates
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: city
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 40
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        "200":
+          description: Candidate locations in WGS-84
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseLocationSearch"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /location/regions/tree:
+    get:
+      operationId: getAdminRegionTree
+      summary: Get complete national GB/T 2260 three-level administrative division tree with WGS-84 centers
+      responses:
+        "200":
+          description: National administrative division tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseRegionTreeList"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+  /location/regions/lookup:
+    get:
+      operationId: lookupAdminRegion
+      summary: Lookup an administrative division by 6-digit GB/T 2260 code
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: Matched administrative division path and WGS-84 center
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseRegionLookup"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /officer/packages/batch-import:
+    post:
+      operationId: batchImportPackages
+      summary: Batch import evidence packages from a flat manifest ZIP archive (OFFICER or ADMIN)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/BatchImportRequest"
+      responses:
+        "200":
+          description: Per-package import results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseBatchImport"
+        "400":
+          description: Invalid ZIP archive or security constraint violation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "403":
+          description: Forbidden role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /media/{mediaId}:
+    get:
+      operationId: streamMedia
+      summary: Stream original read-only media file with HTTP Range 206 support
+      security:
+        - bearerAuth: []
+        - mediaTicketQuery: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ticket
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full media stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial media stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Missing or invalid ticket/token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "403":
+          description: Cross-media ticket or unauthorized owner access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "404":
+          description: Media not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiableError"
+  /media/{mediaId}/keyframes/{index}:
+    get:
+      operationId: streamVideoKeyframe
+      summary: Stream extracted video keyframe image by 0-based index (0..2) with Range support
+      security:
+        - bearerAuth: []
+        - mediaTicketQuery: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: index
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2
+        - name: ticket
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full keyframe image
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Partial keyframe stream
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+            Content-Range:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: Cross-media ticket or unauthorized owner access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "404":
+          description: Photo media or out-of-range keyframe index
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "416":
+          $ref: "#/components/responses/RangeNotSatisfiableError"
+
+  /officer/queue:
+    get:
+      operationId: listOfficerQueue
+      summary: Query prioritized review queue with tier, status, district, plate, and assignment filters
+      parameters:
+        - name: tier
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/QueueTier"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [QUEUED, REVIEWING]
+        - name: districtCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: plate
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: onlyMine
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+      responses:
+        "200":
+          description: Paginated queue items ordered by review value score desc and createdAt asc
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageQueueItem"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /officer/queue/{packageId}/claim:
+    post:
+      operationId: claimQueuePackage
+      summary: Claim a QUEUED package for manual review (ROLE_OFFICER with non-empty badgeNo only)
+      parameters:
+        - name: packageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Claimed package snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseQueueClaim"
+        "403":
+          description: Forbidden for non-officer or missing badge number
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "409":
+          description: Concurrent claim or invalid state conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+  /officer/queue/{packageId}/release:
+    post:
+      operationId: releaseQueuePackage
+      summary: Release a REVIEWING package back to QUEUED (assigned officer or ADMIN)
+      parameters:
+        - name: packageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueueReleaseRequest"
+      responses:
+        "200":
+          description: Released package snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseQueueRelease"
+        "403":
+          description: Not assigned officer or admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "409":
+          description: Invalid state conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /officer/reviews/{packageId}:
+    get:
+      operationId: getOfficerReviewDetail
+      summary: Get full workbench review detail including media accessUrls, keyframes, visionAnnotations, defects, opinion, and signoff logs
+      parameters:
+        - name: packageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full review workbench payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseOfficerReviewDetail"
+        "404":
+          description: Package not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /officer/reviews/{packageId}/signoff:
+    post:
+      operationId: signoffPackage
+      summary: Execute manual officer final signoff (ROLE_OFFICER + non-empty badgeNo + assigned holder only)
+      parameters:
+        - name: packageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignoffRequest"
+      responses:
+        "200":
+          description: Signoff confirmation and audit log id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseSignoff"
+        "400":
+          description: Missing revisedOpinionText for return/reject or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "403":
+          description: Forbidden for ADMIN, CITIZEN, missing badgeNo, or non-holder officer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "409":
+          description: Already signed, not in REVIEWING state, or optimistic lock conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+  /officer/reviews/logs:
+    get:
+      operationId: listReviewSignoffLogs
+      summary: Paginated query of immutable review signoff audit logs
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: packageId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: officerId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: action
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ReviewAction"
+        - name: decision
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/FinalDecision"
+      responses:
+        "200":
+          description: Paginated audit log records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageSignoffLog"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /officer/reviews/my-stats:
+    get:
+      operationId: getMyReviewStats
+      summary: Get personal review statistics for the authenticated officer
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: Personal officer statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseOfficerStats"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      summary: List user accounts with role, status, and keyword filters (ADMIN only)
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserRole"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageAdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+    post:
+      operationId: createAdminUser
+      summary: Create a user account with role and optional badge number (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateUserRequest"
+      responses:
+        "200":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/users/{id}:
+    put:
+      operationId: updateAdminUser
+      summary: Update user profile, role, badge number, or password (ADMIN only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+  /admin/users/{id}/status:
+    patch:
+      operationId: updateAdminUserStatus
+      summary: Enable or disable a user account (ADMIN only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserStatusRequest"
+      responses:
+        "200":
+          description: Updated user status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /admin/rules:
+    get:
+      operationId: listAdminRules
+      summary: List all dynamic compliance rule configurations (ADMIN only)
+      responses:
+        "200":
+          description: Rule configuration list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseRuleList"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/rules/{ruleCode}:
+    put:
+      operationId: updateAdminRule
+      summary: Update a dynamic compliance rule threshold or enabled state and evict cache (ADMIN only)
+      parameters:
+        - name: ruleCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateRuleRequest"
+      responses:
+        "200":
+          description: Updated rule configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseRuleItem"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /admin/weights:
+    get:
+      operationId: getAdminWeights
+      summary: Get current 4-dimensional scoring weights and queue tier thresholds (ADMIN only)
+      responses:
+        "200":
+          description: Scoring weight and threshold configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseScoringWeights"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+    put:
+      operationId: updateAdminWeights
+      summary: Update scoring weights (must sum to 1.0000 +- 0.0001) and tier thresholds (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScoringWeightsUpdateRequest"
+      responses:
+        "200":
+          description: Updated scoring weights
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseScoringWeights"
+        "400":
+          description: Weight sum invalid or threshold ordering invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /admin/clauses:
+    get:
+      operationId: listAdminClauses
+      summary: Paginated list of normative knowledge clauses (ADMIN only)
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: defectCodeRef
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: enabled
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paginated clause list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponsePageClause"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+    post:
+      operationId: createAdminClause
+      summary: Create a normative knowledge clause (ADMIN only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NormClauseUpsertRequest"
+      responses:
+        "200":
+          description: Created clause
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseClause"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/clauses/{id}:
+    put:
+      operationId: updateAdminClause
+      summary: Update a normative knowledge clause (ADMIN only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NormClauseUpsertRequest"
+      responses:
+        "200":
+          description: Updated clause
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseClause"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    delete:
+      operationId: deleteAdminClause
+      summary: Delete a normative knowledge clause (ADMIN only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deletion confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseActionResult"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /admin/analytics/overview:
+    get:
+      operationId: getAnalyticsOverview
+      summary: Get KPI overview metrics (ADMIN or OFFICER)
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: Analytics KPI overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseAnalyticsOverview"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/analytics/defects:
+    get:
+      operationId: getAnalyticsDefects
+      summary: Get defect code frequency distribution (ADMIN or OFFICER)
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: Defect distribution items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseDefectDistributionList"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/analytics/heatmap:
+    get:
+      operationId: getAnalyticsHeatmap
+      summary: Get district-level package density and average score (ADMIN or OFFICER)
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        "200":
+          description: District heatmap records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseDistrictHeatmapList"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /admin/analytics/trend:
+    get:
+      operationId: getAnalyticsTrend
+      summary: Get daily package upload, queue, and signoff trends (ADMIN or OFFICER)
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 14
+      responses:
+        "200":
+          description: Daily trend records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseDailyTrendList"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /internal/orchestrator/health:
+    get:
+      operationId: getOrchestratorHealth
+      summary: Get backend, database, Valkey, and AI service orchestration health (ADMIN only)
+      responses:
+        "200":
+          description: Orchestrator health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseOrchestratorHealth"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+  /internal/orchestrator/packages/{packageId}/rerun:
+    post:
+      operationId: rerunPackagePipeline
+      summary: Atomically trigger asynchronous preaudit pipeline rerun for an eligible package (ADMIN only)
+      parameters:
+        - name: packageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Asynchronous rerun accepted and transitioned to METADATA_PARSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseOrchestratorRerun"
+        "404":
+          description: Package not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "409":
+          description: Package is in a disallowed state (REVIEWING, terminal, DUPLICATE_BLOCKED) or pipeline locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiResponseEmpty"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    mediaTicketQuery:
+      type: apiKey
+      in: query
+      name: ticket
+      description: Short-lived HMAC-SHA256 media access ticket scoped to a single mediaId
+  responses:
+    BadRequestError:
+      description: Validation or business parameter error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseEmpty"
+    UnauthorizedError:
+      description: Missing, invalid, or expired authentication credential
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseEmpty"
+    ForbiddenError:
+      description: Insufficient role or resource access permission
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseEmpty"
+    NotFoundError:
+      description: Requested resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseEmpty"
+    RangeNotSatisfiableError:
+      description: Requested byte range cannot be satisfied
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiResponseEmpty"
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - OK
+        - BAD_REQUEST
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - FILE_TYPE_INVALID
+        - FILE_TOO_LARGE
+        - DUPLICATE_EVIDENCE
+        - STATE_CONFLICT
+        - OPTIMISTIC_LOCK_FAILED
+        - WEIGHT_SUM_INVALID
+        - AI_SERVICE_UNAVAILABLE
+        - COMPLIANCE_GUARD_BLOCKED
+        - INTERNAL_ERROR
+    UserRole:
+      type: string
+      enum: [ROLE_CITIZEN, ROLE_OFFICER, ROLE_ADMIN]
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED]
+    PackageStatus:
+      type: string
+      enum:
+        - UPLOADED
+        - DUPLICATE_BLOCKED
+        - METADATA_PARSED
+        - RULE_CHECKED
+        - PREAUDIT_COMPLETED
+        - PREAUDIT_FAILED
+        - QUEUED
+        - REVIEWING
+        - ADOPTED
+        - RETURNED_FOR_CORRECTION
+        - REJECTED
+    MediaType:
+      type: string
+      enum: [PHOTO, VIDEO]
+    DefectSeverity:
+      type: string
+      enum: [HARD, SOFT, RISK]
+    DefectSource:
+      type: string
+      enum: [RULE_ENGINE, VISION_AI, METADATA]
+    QueueTier:
+      type: string
+      enum: [HIGH_PRIORITY, MINOR_DEFECT_CHECK, PROPOSED_REJECT]
+    SystemSuggestion:
+      type: string
+      enum: [SUGGEST_PRIORITY_REVIEW, SUGGEST_FOCUSED_CHECK, SUGGEST_RETURN]
+    FinalDecision:
+      type: string
+      enum: [ADOPTED, RETURNED_FOR_CORRECTION, REJECTED]
+    ReviewAction:
+      type: string
+      enum: [CLAIM, RELEASE, SIGN_OFF, REVISE_OPINION]
+    GenerationMode:
+      type: string
+      enum: [RULE_TEMPLATE, BACKEND_FALLBACK]
+    AnnotationCategory:
+      type: string
+      enum: [VEHICLE, PLATE, REFERENCE, SCREEN]
+    GeocodeSource:
+      type: string
+      enum: [AMAP, MOCK, FALLBACK]
+    RuleValueType:
+      type: string
+      enum: [INT, DECIMAL, BOOLEAN, STRING]
+    DefectCode:
+      type: string
+      enum:
+        - R01_PHOTO_MIN_COUNT
+        - R02_PHOTO_MIN_INTERVAL_SEC
+        - R03_VIDEO_MIN_DURATION_SEC
+        - MEDIA_MODE_INVALID
+        - R04_REPORT_DELAY_EXCEEDED
+        - R04_FUTURE_CAPTURE_TIME
+        - R05_EXIF_TIME_MISSING
+        - R05_SOFTWARE_EDITED
+        - R06_GPS_MISSING
+        - R06_GPS_DRIFT_EXCEEDED
+        - VISION_IMAGE_BLUR
+        - VISION_OVEREXPOSED
+        - VISION_UNDEREXPOSED
+        - VISION_BACKLIGHT
+        - VISION_OCCLUSION_RISK
+        - VISION_SUSPECTED_RESHOOT
+        - VISION_PLATE_MISMATCH
+        - VISION_PLATE_UNCLEAR
+        - VISION_VEHICLE_NOT_DETECTED
+        - VISION_VEHICLE_INCONSISTENT
+        - VISION_REFERENCE_MISSING
+        - AI_SERVICE_DEGRADED
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 6
+          maxLength: 128
+    RegisterRequest:
+      type: object
+      required: [username, password, realName]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        realName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        phone:
+          type: ["string", "null"]
+          maxLength: 32
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    UserInfo:
+      type: object
+      required: [id, username, realName, role]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        realName:
+          type: string
+        badgeNo:
+          type: ["string", "null"]
+        role:
+          $ref: "#/components/schemas/UserRole"
+    AuthTokenResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, user]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+        user:
+          $ref: "#/components/schemas/UserInfo"
+
+    CitizenPackageUploadRequest:
+      type: object
+      required: [files, reportedPlate, locationText]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            format: binary
+        reportedPlate:
+          type: string
+          maxLength: 32
+        locationText:
+          type: string
+          maxLength: 255
+        districtCode:
+          type: ["string", "null"]
+          maxLength: 32
+        gpsLng:
+          type: ["number", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        description:
+          type: ["string", "null"]
+          maxLength: 500
+    PackageSubmitResponse:
+      type: object
+      required: [packageId, packageNo, status, isDuplicate]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        statusRemark:
+          type: ["string", "null"]
+        isDuplicate:
+          type: boolean
+        duplicateOfId:
+          type: ["string", "null"]
+    PrecheckMediaItem:
+      type: object
+      required: [mediaType, fileSizeBytes, mimeType]
+      properties:
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        fileSizeBytes:
+          type: integer
+          minimum: 1
+        mimeType:
+          type: string
+        captureTime:
+          type: ["string", "null"]
+          format: date-time
+        durationSec:
+          type: ["number", "null"]
+    PrecheckRequest:
+      type: object
+      required: [mediaItems]
+      properties:
+        mediaItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrecheckMediaItem"
+    PrecheckWarning:
+      type: object
+      required: [code, severity, message]
+      properties:
+        code:
+          type: string
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        message:
+          type: string
+    PrecheckResponse:
+      type: object
+      required: [passed, warnings]
+      properties:
+        passed:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrecheckWarning"
+
+    KeyframeItem:
+      type: object
+      required: [index, timestampSec, url]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        timestampSec:
+          type: number
+        url:
+          type: string
+    VisionAnnotationItem:
+      type: object
+      required: [x, y, w, h, label, category, confidence]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        w:
+          type: number
+          minimum: 0
+          maximum: 1
+        h:
+          type: number
+          minimum: 0
+          maximum: 1
+        label:
+          type: string
+        category:
+          $ref: "#/components/schemas/AnnotationCategory"
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        keyframeIndex:
+          type: ["integer", "null"]
+    DefectBboxItem:
+      type: object
+      required: [x, y, w, h, label]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        w:
+          type: number
+          minimum: 0
+          maximum: 1
+        h:
+          type: number
+          minimum: 0
+          maximum: 1
+        label:
+          type: string
+        keyframeIndex:
+          type: ["integer", "null"]
+
+    CitizenPackageSummary:
+      type: object
+      required: [packageId, packageNo, reportedPlate, locationText, status, isDuplicate, mediaCount, createdAt]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        reportedPlate:
+          type: string
+        detectedPlate:
+          type: ["string", "null"]
+        locationText:
+          type: string
+        districtCode:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        statusRemark:
+          type: ["string", "null"]
+        isDuplicate:
+          type: boolean
+        duplicateOfId:
+          type: ["string", "null"]
+        mediaCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CitizenMediaItem:
+      type: object
+      required: [id, mediaType, originalFilename, mimeType, fileSize, accessUrl, keyframes]
+      properties:
+        id:
+          type: string
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        originalFilename:
+          type: string
+        mimeType:
+          type: string
+        fileSize:
+          type: integer
+        width:
+          type: ["integer", "null"]
+        height:
+          type: ["integer", "null"]
+        durationSec:
+          type: ["number", "null"]
+        exifCaptureTime:
+          type: ["string", "null"]
+          format: date-time
+        accessUrl:
+          type: string
+        keyframes:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyframeItem"
+    CitizenDefectItem:
+      type: object
+      required: [id, defectCode, defectName, severity, detailMessage]
+      properties:
+        id:
+          type: string
+        mediaId:
+          type: ["string", "null"]
+        defectCode:
+          $ref: "#/components/schemas/DefectCode"
+        defectName:
+          type: string
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        detailMessage:
+          type: string
+        bbox:
+          oneOf:
+            - $ref: "#/components/schemas/DefectBboxItem"
+            - type: "null"
+    CitizenPackageDetail:
+      type: object
+      required: [packageId, packageNo, reportedPlate, locationText, status, isDuplicate, createdAt, updatedAt, mediaList, defects]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        reportedPlate:
+          type: string
+        detectedPlate:
+          type: ["string", "null"]
+        locationText:
+          type: string
+        districtCode:
+          type: ["string", "null"]
+        gpsLng:
+          type: ["number", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        captureStartTime:
+          type: ["string", "null"]
+          format: date-time
+        captureEndTime:
+          type: ["string", "null"]
+          format: date-time
+        description:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        statusRemark:
+          type: ["string", "null"]
+        isDuplicate:
+          type: boolean
+        duplicateOfId:
+          type: ["string", "null"]
+        returnReason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        mediaList:
+          type: array
+          items:
+            $ref: "#/components/schemas/CitizenMediaItem"
+        defects:
+          type: array
+          items:
+            $ref: "#/components/schemas/CitizenDefectItem"
+    ReverseGeocodeResponse:
+      type: object
+      required: [locationText, districtCode, districtName, city, province, source]
+      properties:
+        locationText:
+          type: string
+        districtCode:
+          type: string
+        districtName:
+          type: string
+        city:
+          type: string
+        province:
+          type: string
+        source:
+          $ref: "#/components/schemas/GeocodeSource"
+    PlateRecognizeRequest:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            format: binary
+    PlateRecognizeBbox:
+      type: object
+      required: [x, y, w, h]
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          minimum: 0
+          maximum: 1
+        w:
+          type: number
+          minimum: 0
+          maximum: 1
+        h:
+          type: number
+          minimum: 0
+          maximum: 1
+    PlateRecognizeCandidate:
+      type: object
+      required: [plate, confidence, sourceFileIndex, sourceFileName, mediaType, keyframeIndex, timestampSec, bbox, framePreviewBase64]
+      properties:
+        plate:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        sourceFileIndex:
+          type: integer
+          minimum: 0
+        sourceFileName:
+          type: string
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        keyframeIndex:
+          type: ["integer", "null"]
+          minimum: 0
+        timestampSec:
+          type: ["number", "null"]
+          minimum: 0
+        bbox:
+          oneOf:
+            - $ref: "#/components/schemas/PlateRecognizeBbox"
+            - type: "null"
+        framePreviewBase64:
+          type: ["string", "null"]
+    PlateRecognizeResponse:
+      type: object
+      required: [recognized, degraded, bestPlate, bestConfidence, candidates, sampledFrameCount, truncated, message]
+      properties:
+        recognized:
+          type: boolean
+        degraded:
+          type: boolean
+        bestPlate:
+          type: ["string", "null"]
+        bestConfidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlateRecognizeCandidate"
+        sampledFrameCount:
+          type: integer
+          minimum: 0
+        truncated:
+          type: boolean
+        message:
+          type: string
+    LocationSearchItem:
+      type: object
+      required: [name, address, districtCode, districtName, city, province, lng, lat]
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        districtCode:
+          type: string
+        districtName:
+          type: string
+        city:
+          type: string
+        province:
+          type: string
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+    LocationSearchResponse:
+      type: object
+      required: [items, source]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LocationSearchItem"
+        source:
+          $ref: "#/components/schemas/GeocodeSource"
+    AdminRegionNode:
+      type: object
+      required: [code, name, level, centerLng, centerLat, children]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 3
+        centerLng:
+          type: number
+          minimum: -180
+          maximum: 180
+        centerLat:
+          type: number
+          minimum: -90
+          maximum: 90
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRegionNode"
+    AdminRegionLookupResponse:
+      type: object
+      required: [code, name, parentCode, level, fullName, province, city, district, pathCodes, pathNames, centerLng, centerLat]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        parentCode:
+          type: ["string", "null"]
+        level:
+          type: integer
+          minimum: 1
+          maximum: 3
+        fullName:
+          type: string
+        province:
+          type: string
+        city:
+          type: string
+        district:
+          type: string
+        pathCodes:
+          type: array
+          items:
+            type: string
+        pathNames:
+          type: array
+          items:
+            type: string
+        centerLng:
+          type: number
+          minimum: -180
+          maximum: 180
+        centerLat:
+          type: number
+          minimum: -90
+          maximum: 90
+
+    BatchImportRequest:
+      type: object
+      required: [file]
+      properties:
+        file:
+          type: string
+          format: binary
+    BatchImportResultItem:
+      type: object
+      required: [index, status]
+      properties:
+        index:
+          type: integer
+        packageId:
+          type: ["string", "null"]
+        packageNo:
+          type: ["string", "null"]
+        status:
+          type: string
+        statusRemark:
+          type: ["string", "null"]
+    BatchImportResponse:
+      type: object
+      required: [imported, results]
+      properties:
+        imported:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchImportResultItem"
+
+    QueuePackageItem:
+      type: object
+      required: [packageId, packageNo, reportedPlate, locationText, status, aiDegraded, hardDefectCount, riskDefectCount, softDefectCount, mediaCount, createdAt, version]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        reportedPlate:
+          type: string
+        detectedPlate:
+          type: ["string", "null"]
+        locationText:
+          type: string
+        districtCode:
+          type: ["string", "null"]
+        captureStartTime:
+          type: ["string", "null"]
+          format: date-time
+        captureEndTime:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        completenessScore:
+          type: ["number", "null"]
+        defectPenalty:
+          type: ["number", "null"]
+        visionConfidence:
+          type: ["number", "null"]
+        hotspotScore:
+          type: ["number", "null"]
+        reviewValueScore:
+          type: ["number", "null"]
+        queueTier:
+          oneOf:
+            - $ref: "#/components/schemas/QueueTier"
+            - type: "null"
+        systemSuggestion:
+          oneOf:
+            - $ref: "#/components/schemas/SystemSuggestion"
+            - type: "null"
+        aiDegraded:
+          type: boolean
+        hardDefectCount:
+          type: integer
+        riskDefectCount:
+          type: integer
+        softDefectCount:
+          type: integer
+        mediaCount:
+          type: integer
+        assignedOfficerId:
+          type: ["string", "null"]
+        claimedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    QueueClaimResponse:
+      type: object
+      required: [packageId, packageNo, status, assignedOfficerId, claimedAt, version]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        assignedOfficerId:
+          type: string
+        claimedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    QueueReleaseRequest:
+      type: object
+      properties:
+        reason:
+          type: ["string", "null"]
+          maxLength: 255
+    QueueReleaseResponse:
+      type: object
+      required: [packageId, packageNo, status, version]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        version:
+          type: integer
+
+    OfficerMediaItem:
+      type: object
+      required: [id, mediaType, originalFilename, mimeType, fileSize, sha256Hash, accessUrl, keyframes, visionAnnotations]
+      properties:
+        id:
+          type: string
+        mediaType:
+          $ref: "#/components/schemas/MediaType"
+        originalFilename:
+          type: string
+        mimeType:
+          type: string
+        fileSize:
+          type: integer
+        sha256Hash:
+          type: string
+        width:
+          type: ["integer", "null"]
+        height:
+          type: ["integer", "null"]
+        durationSec:
+          type: ["number", "null"]
+        exifCaptureTime:
+          type: ["string", "null"]
+          format: date-time
+        exifGpsLng:
+          type: ["number", "null"]
+        exifGpsLat:
+          type: ["number", "null"]
+        cameraModel:
+          type: ["string", "null"]
+        accessUrl:
+          type: string
+        keyframes:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyframeItem"
+        visionAnnotations:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisionAnnotationItem"
+    OfficerDefectItem:
+      type: object
+      required: [id, defectCode, defectName, severity, source, detailMessage]
+      properties:
+        id:
+          type: string
+        mediaId:
+          type: ["string", "null"]
+        defectCode:
+          $ref: "#/components/schemas/DefectCode"
+        defectName:
+          type: string
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        source:
+          $ref: "#/components/schemas/DefectSource"
+        ruleBasis:
+          type: ["string", "null"]
+        detailMessage:
+          type: string
+        bbox:
+          oneOf:
+            - $ref: "#/components/schemas/DefectBboxItem"
+            - type: "null"
+        confidence:
+          type: ["number", "null"]
+          minimum: 0
+          maximum: 1
+    CitedClauseRef:
+      type: object
+      required: [clauseCode, regulationName, articleNo]
+      properties:
+        clauseCode:
+          type: string
+        regulationName:
+          type: string
+        articleNo:
+          type: string
+    PreauditOpinionItem:
+      type: object
+      required: [summaryText, reasoningMarkdown, citedClauses, generationMode, guardTriggered]
+      properties:
+        summaryText:
+          type: string
+        reasoningMarkdown:
+          type: string
+        citedClauses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CitedClauseRef"
+        generationMode:
+          $ref: "#/components/schemas/GenerationMode"
+        guardTriggered:
+          type: boolean
+        officerRevisedText:
+          type: ["string", "null"]
+    ReviewSignoffLogItem:
+      type: object
+      required: [id, packageId, officerId, officerName, action, operatedAt]
+      properties:
+        id:
+          type: string
+        packageId:
+          type: string
+        officerId:
+          type: string
+        officerName:
+          type: string
+        officerBadgeNo:
+          type: ["string", "null"]
+        action:
+          $ref: "#/components/schemas/ReviewAction"
+        decision:
+          oneOf:
+            - $ref: "#/components/schemas/FinalDecision"
+            - type: "null"
+        opinionSnapshot:
+          type: ["string", "null"]
+        evidenceHashSnapshot:
+          type: ["string", "null"]
+        clientIp:
+          type: ["string", "null"]
+        operatedAt:
+          type: string
+          format: date-time
+    OfficerReviewDetail:
+      type: object
+      required: [packageId, packageNo, reportedPlate, locationText, status, isDuplicate, aiDegraded, version, createdAt, updatedAt, mediaList, defects, signoffLogs]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        reporterId:
+          type: string
+        reportedPlate:
+          type: string
+        detectedPlate:
+          type: ["string", "null"]
+        locationText:
+          type: string
+        districtCode:
+          type: ["string", "null"]
+        gpsLng:
+          type: ["number", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        captureStartTime:
+          type: ["string", "null"]
+          format: date-time
+        captureEndTime:
+          type: ["string", "null"]
+          format: date-time
+        description:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        statusRemark:
+          type: ["string", "null"]
+        isDuplicate:
+          type: boolean
+        duplicateOfId:
+          type: ["string", "null"]
+        packageHash:
+          type: ["string", "null"]
+        completenessScore:
+          type: ["number", "null"]
+        defectPenalty:
+          type: ["number", "null"]
+        visionConfidence:
+          type: ["number", "null"]
+        hotspotScore:
+          type: ["number", "null"]
+        reviewValueScore:
+          type: ["number", "null"]
+        queueTier:
+          oneOf:
+            - $ref: "#/components/schemas/QueueTier"
+            - type: "null"
+        systemSuggestion:
+          oneOf:
+            - $ref: "#/components/schemas/SystemSuggestion"
+            - type: "null"
+        aiDegraded:
+          type: boolean
+        assignedOfficerId:
+          type: ["string", "null"]
+        claimedAt:
+          type: ["string", "null"]
+          format: date-time
+        finalDecision:
+          oneOf:
+            - $ref: "#/components/schemas/FinalDecision"
+            - type: "null"
+        finalOfficerId:
+          type: ["string", "null"]
+        signedAt:
+          type: ["string", "null"]
+          format: date-time
+        version:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        mediaList:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfficerMediaItem"
+        defects:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfficerDefectItem"
+        opinion:
+          oneOf:
+            - $ref: "#/components/schemas/PreauditOpinionItem"
+            - type: "null"
+        signoffLogs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewSignoffLogItem"
+    SignoffRequest:
+      type: object
+      required: [decision, version]
+      properties:
+        decision:
+          $ref: "#/components/schemas/FinalDecision"
+        revisedOpinionText:
+          type: ["string", "null"]
+          maxLength: 2000
+        version:
+          type: integer
+          minimum: 0
+    SignoffResponse:
+      type: object
+      required: [packageId, packageNo, status, finalDecision, finalOfficerId, signedAt, version, logId]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        finalDecision:
+          $ref: "#/components/schemas/FinalDecision"
+        finalOfficerId:
+          type: string
+        signedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        logId:
+          type: string
+    OfficerPersonalStats:
+      type: object
+      required: [totalSigned, adoptedCount, returnedCount, rejectedCount, reviewingCount, todaySignedCount, avgReviewMinutes]
+      properties:
+        totalSigned:
+          type: integer
+        adoptedCount:
+          type: integer
+        returnedCount:
+          type: integer
+        rejectedCount:
+          type: integer
+        reviewingCount:
+          type: integer
+        todaySignedCount:
+          type: integer
+        avgReviewMinutes:
+          type: number
+
+    AdminUserItem:
+      type: object
+      required: [id, username, realName, role, status, createdAt]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        realName:
+          type: string
+        badgeNo:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        role:
+          $ref: "#/components/schemas/UserRole"
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AdminCreateUserRequest:
+      type: object
+      required: [username, password, realName, role]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        realName:
+          type: string
+          maxLength: 64
+        badgeNo:
+          type: ["string", "null"]
+          maxLength: 32
+        phone:
+          type: ["string", "null"]
+          maxLength: 32
+        role:
+          $ref: "#/components/schemas/UserRole"
+    AdminUpdateUserRequest:
+      type: object
+      required: [realName, role]
+      properties:
+        realName:
+          type: string
+          maxLength: 64
+        badgeNo:
+          type: ["string", "null"]
+          maxLength: 32
+        phone:
+          type: ["string", "null"]
+          maxLength: 32
+        role:
+          $ref: "#/components/schemas/UserRole"
+        password:
+          type: ["string", "null"]
+          minLength: 8
+          maxLength: 128
+    AdminUpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/UserStatus"
+
+    RuleConfigItem:
+      type: object
+      required: [id, ruleCode, ruleName, ruleValue, valueType, severity, enabled]
+      properties:
+        id:
+          type: string
+        ruleCode:
+          type: string
+        ruleName:
+          type: string
+        ruleValue:
+          type: string
+        valueType:
+          $ref: "#/components/schemas/RuleValueType"
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        legalBasis:
+          type: ["string", "null"]
+        enabled:
+          type: boolean
+        description:
+          type: ["string", "null"]
+        updatedAt:
+          type: string
+          format: date-time
+    AdminUpdateRuleRequest:
+      type: object
+      required: [ruleValue, enabled]
+      properties:
+        ruleValue:
+          type: string
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        legalBasis:
+          type: ["string", "null"]
+        enabled:
+          type: boolean
+        description:
+          type: ["string", "null"]
+
+    ScoringWeightEntry:
+      type: object
+      required: [id, weightKey, weightValue]
+      properties:
+        id:
+          type: string
+        weightKey:
+          type: string
+        weightValue:
+          type: number
+        description:
+          type: ["string", "null"]
+    ScoringWeightsPayload:
+      type: object
+      required: [wCompleteness, wDefect, wVision, wHotspot, tierHighMin, tierMinorMin, items]
+      properties:
+        wCompleteness:
+          type: number
+        wDefect:
+          type: number
+        wVision:
+          type: number
+        wHotspot:
+          type: number
+        tierHighMin:
+          type: number
+        tierMinorMin:
+          type: number
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScoringWeightEntry"
+    ScoringWeightsUpdateRequest:
+      type: object
+      required: [wCompleteness, wDefect, wVision, wHotspot, tierHighMin, tierMinorMin]
+      properties:
+        wCompleteness:
+          type: number
+          minimum: 0
+          maximum: 1
+        wDefect:
+          type: number
+          minimum: 0
+          maximum: 1
+        wVision:
+          type: number
+          minimum: 0
+          maximum: 1
+        wHotspot:
+          type: number
+          minimum: 0
+          maximum: 1
+        tierHighMin:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 100
+        tierMinorMin:
+          type: number
+          exclusiveMinimum: 0
+          exclusiveMaximum: 100
+
+    NormKnowledgeClauseItem:
+      type: object
+      required: [id, clauseCode, regulationName, articleNo, clauseText, templatePhrase, enabled]
+      properties:
+        id:
+          type: string
+        clauseCode:
+          type: string
+        regulationName:
+          type: string
+        articleNo:
+          type: string
+        clauseText:
+          type: string
+        defectCodeRef:
+          type: ["string", "null"]
+        templatePhrase:
+          type: string
+        enabled:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+    NormClauseUpsertRequest:
+      type: object
+      required: [clauseCode, regulationName, articleNo, clauseText, templatePhrase, enabled]
+      properties:
+        clauseCode:
+          type: string
+          maxLength: 64
+        regulationName:
+          type: string
+          maxLength: 200
+        articleNo:
+          type: string
+          maxLength: 64
+        clauseText:
+          type: string
+        defectCodeRef:
+          type: ["string", "null"]
+          maxLength: 64
+        templatePhrase:
+          type: string
+        enabled:
+          type: boolean
+
+    AnalyticsOverview:
+      type: object
+      required:
+        - totalPackages
+        - queuedCount
+        - reviewingCount
+        - signedCount
+        - adoptedCount
+        - returnedCount
+        - rejectedCount
+        - duplicateCount
+        - failedCount
+        - aiDegradedCount
+        - avgReviewValueScore
+        - adoptRate
+        - highPriorityCount
+        - minorDefectCount
+        - proposedRejectCount
+      properties:
+        totalPackages:
+          type: integer
+        queuedCount:
+          type: integer
+        reviewingCount:
+          type: integer
+        signedCount:
+          type: integer
+        adoptedCount:
+          type: integer
+        returnedCount:
+          type: integer
+        rejectedCount:
+          type: integer
+        duplicateCount:
+          type: integer
+        failedCount:
+          type: integer
+        aiDegradedCount:
+          type: integer
+        avgReviewValueScore:
+          type: number
+        adoptRate:
+          type: number
+        highPriorityCount:
+          type: integer
+        minorDefectCount:
+          type: integer
+        proposedRejectCount:
+          type: integer
+    DefectDistributionItem:
+      type: object
+      required: [defectCode, defectName, severity, source, count, ratio]
+      properties:
+        defectCode:
+          $ref: "#/components/schemas/DefectCode"
+        defectName:
+          type: string
+        severity:
+          $ref: "#/components/schemas/DefectSeverity"
+        source:
+          $ref: "#/components/schemas/DefectSource"
+        count:
+          type: integer
+        ratio:
+          type: number
+    DistrictHeatmapItem:
+      type: object
+      required: [districtCode, packageCount, validCount, highPriorityCount, avgScore]
+      properties:
+        districtCode:
+          type: string
+        packageCount:
+          type: integer
+        validCount:
+          type: integer
+        highPriorityCount:
+          type: integer
+        avgScore:
+          type: number
+    DailyTrendItem:
+      type: object
+      required: [date, uploadedCount, queuedCount, signedCount, adoptedCount, returnedCount, rejectedCount]
+      properties:
+        date:
+          type: string
+        uploadedCount:
+          type: integer
+        queuedCount:
+          type: integer
+        signedCount:
+          type: integer
+        adoptedCount:
+          type: integer
+        returnedCount:
+          type: integer
+        rejectedCount:
+          type: integer
+
+    OrchestratorHealthResponse:
+      type: object
+      required: [backendStatus, databaseStatus, redisStatus, aiServiceStatus, detectorEngine, detectorReady, ocrEngine, ocrReady, queuedCount, failedCount]
+      properties:
+        backendStatus:
+          type: string
+        databaseStatus:
+          type: string
+        redisStatus:
+          type: string
+        aiServiceStatus:
+          type: string
+        detectorEngine:
+          type: string
+        detectorReady:
+          type: boolean
+        ocrEngine:
+          type: string
+        ocrReady:
+          type: boolean
+        queuedCount:
+          type: integer
+        failedCount:
+          type: integer
+    OrchestratorRerunResponse:
+      type: object
+      required: [packageId, packageNo, previousStatus, status, executionMode, triggeredAt]
+      properties:
+        packageId:
+          type: string
+        packageNo:
+          type: string
+        previousStatus:
+          $ref: "#/components/schemas/PackageStatus"
+        status:
+          $ref: "#/components/schemas/PackageStatus"
+        executionMode:
+          type: string
+          enum: [ASYNC]
+        triggeredAt:
+          type: string
+          format: date-time
+    ActionResult:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+
+    PageCitizenPackage:
+      type: object
+      required: [records, total, page, size]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/CitizenPackageSummary"
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    PageQueueItem:
+      type: object
+      required: [records, total, page, size]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueuePackageItem"
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    PageSignoffLog:
+      type: object
+      required: [records, total, page, size]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewSignoffLogItem"
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    PageAdminUser:
+      type: object
+      required: [records, total, page, size]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUserItem"
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    PageClause:
+      type: object
+      required: [records, total, page, size]
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/NormKnowledgeClauseItem"
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+
+    ApiResponseEmpty:
+      type: object
+      required: [code, message, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: "null"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseAuthToken:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/AuthTokenResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseUserInfo:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/UserInfo"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePackageSubmit:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PackageSubmitResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePrecheck:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PrecheckResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePageCitizenPackage:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PageCitizenPackage"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseCitizenPackageDetail:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/CitizenPackageDetail"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseReverseGeocode:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ReverseGeocodeResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePlateRecognize:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PlateRecognizeResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseLocationSearch:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/LocationSearchResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseRegionTreeList:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRegionNode"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseRegionLookup:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/AdminRegionLookupResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseBatchImport:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/BatchImportResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePageQueueItem:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PageQueueItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseQueueClaim:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/QueueClaimResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseQueueRelease:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/QueueReleaseResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseOfficerReviewDetail:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/OfficerReviewDetail"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseSignoff:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/SignoffResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePageSignoffLog:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PageSignoffLog"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseOfficerStats:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/OfficerPersonalStats"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePageAdminUser:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PageAdminUser"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseAdminUser:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/AdminUserItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseRuleList:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleConfigItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseRuleItem:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/RuleConfigItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseScoringWeights:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ScoringWeightsPayload"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponsePageClause:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/PageClause"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseClause:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/NormKnowledgeClauseItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseActionResult:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/ActionResult"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseAnalyticsOverview:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/AnalyticsOverview"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseDefectDistributionList:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DefectDistributionItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseDistrictHeatmapList:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistrictHeatmapItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseDailyTrendList:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyTrendItem"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseOrchestratorHealth:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/OrchestratorHealthResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    ApiResponseOrchestratorRerun:
+      type: object
+      required: [code, message, data, traceId, timestamp]
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        data:
+          $ref: "#/components/schemas/OrchestratorRerunResponse"
+        traceId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

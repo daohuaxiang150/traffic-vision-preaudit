@@ -1,0 +1,78 @@
+server:
+  port: ${SERVER_PORT:8080}
+  tomcat:
+    max-swallow-size: -1
+
+spring:
+  application:
+    name: zhengshen-backend
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:zhengshen}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=${MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL:true}&useSSL=${MYSQL_USE_SSL:false}
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_ROOT_PASSWORD:zhengshen_dev_mysql_2026}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:zhengshen_dev_valkey_2026}
+      timeout: 2s
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 120MB
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  global-config:
+    db-config:
+      id-type: assign_id
+  configuration:
+    map-underscore-to-camel-case: true
+
+zhengshen:
+  jwt:
+    secret: ${JWT_SECRET:zhengshen-dev-only-jwt-secret-key-must-be-at-least-48-chars-2026}
+    access-expiration-seconds: 7200
+    refresh-expiration-seconds: 604800
+  media-ticket:
+    secret: ${MEDIA_TICKET_SECRET:${JWT_SECRET:zhengshen-dev-only-jwt-secret-key-must-be-at-least-48-chars-2026}}
+    ttl-seconds: 900
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local-root: ${LOCAL_STORAGE_ROOT:./uploads}
+    rustfs-endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    rustfs-access-key: ${RUSTFS_ACCESS_KEY:dev-only-access-key}
+    rustfs-secret-key: ${RUSTFS_SECRET_KEY:dev-only-secret-key}
+    rustfs-bucket: ${RUSTFS_BUCKET:zhengshen-evidence}
+  ai-service:
+    url: ${AI_SERVICE_URL:http://localhost:8001}
+    internal-token: ${AI_INTERNAL_TOKEN:}
+    max-concurrent-pipelines: ${AI_MAX_CONCURRENT_PIPELINES:4}
+    vision-timeout-seconds: 15
+    opinion-timeout-seconds: 10
+    connect-timeout-ms: 2000
+    health-timeout-ms: 2000
+    max-retries: 1
+    retry-delay-ms: 200
+  security:
+    allow-default-secrets: ${ALLOW_DEFAULT_SECRETS:true}
+    trusted-proxies: ${TRUSTED_PROXIES:}
+  media:
+    max-image-pixels: ${MEDIA_MAX_IMAGE_PIXELS:36000000}
+    max-process-output-bytes: ${MEDIA_MAX_PROCESS_OUTPUT_BYTES:4194304}
+  geocoder:
+    mode: ${GEOCODER_MODE:mock}
+    amap-api-key: ${AMAP_API_KEY:}
+    timeout-seconds: 3
+  scheduling:
+    enabled: true
+  orchestrator:
+    strict-distributed-lock: ${ORCHESTRATOR_STRICT_LOCK:false}

@@ -1,0 +1,3 @@
+-keep class com.zhengshen.citizen.data.remote.dto.** { *; }
+-keep class com.amap.api.** { *; }
+-keep class com.autonavi.** { *; }
